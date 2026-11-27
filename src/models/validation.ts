@@ -47,6 +47,7 @@ export const optionalAddressText = (label: string, max: number) =>
 export const company = z
   .string()
   .trim()
+  .refine((v) => v.length === 0 || v.length >= 2, 'Empresa: mínimo 2 caracteres')
   .max(100, 'Empresa: máximo 100 caracteres')
   .regex(COMPANY_REGEX, "La empresa solo admite letras, números, espacios y . , & ' ( ) -");
 

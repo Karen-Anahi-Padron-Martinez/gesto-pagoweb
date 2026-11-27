@@ -207,7 +207,7 @@ function EditProfileForm({ profile, onCancel, onSaved }: { profile: Profile; onC
 
       <Fieldset legend="Trabajo">
         <Select label="Ocupación" required options={toOptions(c.ocupaciones)} error={errors.ocupacion?.message} {...register('ocupacion')} />
-        <Input label="Empresa (opcional)" autoComplete="organization" maxLength={100} error={errors.empresa?.message} {...register('empresa')} />
+        <Input label="Empresa (opcional)" autoComplete="organization" maxLength={100} hint="Opcional. Mínimo 2 y máximo 100 caracteres." error={errors.empresa?.message} {...register('empresa')} />
         <Controller
           name="ingresoMensual"
           control={control}

@@ -111,6 +111,15 @@ export type PostalCodeInfo = z.infer<typeof postalCodeInfoSchema>;
 /** Lista de municipios o alcaldías por estado (GET /api/catalogos/municipios?estado=...). */
 export const municipalitiesSchema = z.array(z.string());
 
+/** Respuesta de disponibilidad (POST /api/clientes/validar). */
+export const availabilitySchema = z
+  .object({
+    disponible: z.boolean(),
+    mensaje: z.string().nullish(),
+  })
+  .loose();
+export type AvailabilityResponse = z.infer<typeof availabilitySchema>;
+
 /** Respuesta del alta: solo se usa lo necesario para continuar al login. */
 export const registerResponseSchema = z
   .object({

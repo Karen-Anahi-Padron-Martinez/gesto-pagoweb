@@ -52,6 +52,8 @@ describe('campos de texto', () => {
     expect(addressText('La calle', 100).safeParse('<script>').success).toBe(false);
     expect(company.safeParse('Sistemas & Datos S.A. (MX)').success).toBe(true);
     expect(company.safeParse('').success).toBe(true);
+    expect(company.safeParse('A').success).toBe(false);
+    expect(company.safeParse('AB').success).toBe(true);
   });
 });
 

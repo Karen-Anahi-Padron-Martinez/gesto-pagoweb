@@ -3,6 +3,7 @@ import { Controller, useForm, type FieldErrors, type FieldPath } from 'react-hoo
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMunicipalities, useOnboardingCatalogs, usePostalCodeAutofill, useRegister } from '../hooks/useRegister';
+import { checkEmailAvailable, checkUsernameAvailable } from '../services/register.service';
 import { registerFormSchema, type CatalogItem, type RegisterForm } from '../models/register';
 import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
@@ -126,6 +127,7 @@ export default function RegisterPage() {
   const catalogs = useOnboardingCatalogs();
   const registration = useRegister();
   const [step, setStep] = useState(0);
+  const [checkingAvailability, setCheckingAvailability] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
 
@@ -135,7 +137,10 @@ export default function RegisterPage() {
     handleSubmit,
     trigger,
     watch,
+    getValues,
     setValue,
+    setError,
+    clearErrors,
     formState: { errors },
   } = useForm<RegisterForm>({ resolver: zodResolver(registerFormSchema), defaultValues: DEFAULTS, mode: 'onTouched' });
 
@@ -168,16 +173,74 @@ export default function RegisterPage() {
 
   const isLast = step === STEPS.length - 1;
 
-  const next = async () => {
-    if (await trigger(STEPS[step].fields, { shouldFocus: true })) {
-      setStep((s) => Math.min(s + 1, STEPS.length - 1));
+  const verifyEmailAvailability = async (): Promise<boolean> => {
+    const correo = getValues('correo').trim();
+    if (!correo || !(await trigger('correo'))) return false;
+    try {
+      const res = await checkEmailAvailable(correo);
+      if (!res.disponible) {
+        setError('correo', { type: 'manual', message: 'Este correo electrónico ya está en uso' });
+        return false;
+      }
+      clearErrors('correo');
+    } catch {
+      // Si el servicio de prevalidación no responde, se valida al registrar
     }
+    return true;
   };
 
-  const onValid = (form: RegisterForm) =>
+  const verifyUsernameAvailability = async (): Promise<boolean> => {
+    const username = getValues('seguridad.username').trim();
+    if (!username || !(await trigger('seguridad.username'))) return false;
+    try {
+      const res = await checkUsernameAvailable(username);
+      if (!res.disponible) {
+        setError('seguridad.username', { type: 'manual', message: 'Este usuario ya está en uso' });
+        return false;
+      }
+      clearErrors('seguridad.username');
+    } catch {
+      // Si el servicio de prevalidación no responde, se valida al registrar
+    }
+    return true;
+  };
+
+  const next = async () => {
+    if (!(await trigger(STEPS[step].fields, { shouldFocus: true }))) return;
+    if (step === 2) {
+      setCheckingAvailability(true);
+      const available = await verifyEmailAvailability();
+      setCheckingAvailability(false);
+      if (!available) return;
+    }
+    setStep((s) => Math.min(s + 1, STEPS.length - 1));
+  };
+
+  const onValid = async (form: RegisterForm) => {
+    setCheckingAvailability(true);
+    const available = await verifyUsernameAvailability();
+    setCheckingAvailability(false);
+    if (!available) return;
+
     registration.mutate(form, {
       onSuccess: () => navigate('/login', { replace: true, state: { registeredUsername: form.seguridad.username } }),
+      onError: (err) => {
+        const msg = errorMessage(err).toLowerCase();
+        if (msg.includes('correo')) {
+          setError('correo', { type: 'manual', message: 'Este correo electrónico ya está en uso' });
+          setStep(2);
+        } else if (msg.includes('usuario')) {
+          setError('seguridad.username', { type: 'manual', message: 'Este usuario ya está en uso' });
+        } else if (msg.includes('curp')) {
+          setError('curp', { type: 'manual', message: 'Esta CURP ya está registrada' });
+          setStep(1);
+        } else if (msg.includes('rfc')) {
+          setError('rfc', { type: 'manual', message: 'Este RFC ya está registrado' });
+          setStep(1);
+        }
+      },
     });
+  };
 
   // Si algo de un paso anterior quedó inválido, se regresa a ese paso
   const onInvalid = (formErrors: FieldErrors<RegisterForm>) => {
@@ -250,7 +313,16 @@ export default function RegisterPage() {
         {step === 2 && (
           <Grid>
             <div className="sm:col-span-2">
-              <Input label="Correo electrónico" type="email" autoComplete="email" required hint="Aquí recibirás los códigos para entrar y autorizar pagos." error={errors.correo?.message} maxLength={100} {...register('correo')} />
+              <Input
+                label="Correo electrónico"
+                type="email"
+                autoComplete="email"
+                required
+                hint="Aquí recibirás los códigos para entrar y autorizar pagos."
+                error={errors.correo?.message}
+                maxLength={100}
+                {...register('correo', { onBlur: () => { void verifyEmailAvailability(); } })}
+              />
             </div>
             <Input label="Teléfono móvil" type="tel" inputMode="numeric" maxLength={10} autoComplete="tel-national" required onInput={onDigitsInput} error={errors.telefonoMovil?.message} {...register('telefonoMovil', digits)} />
             <Input label="Teléfono alternativo (opcional)" type="tel" inputMode="numeric" maxLength={10} onInput={onDigitsInput} error={errors.telefonoAlternativo?.message} {...register('telefonoAlternativo', digits)} />
@@ -320,7 +392,7 @@ export default function RegisterPage() {
         {step === 4 && (
           <Grid>
             <Select label="Ocupación" required options={toOptions(c.ocupaciones)} error={errors.laboral?.ocupacion?.message} {...register('laboral.ocupacion')} />
-            <Input label="Empresa (opcional)" autoComplete="organization" error={errors.laboral?.empresa?.message} maxLength={100} {...register('laboral.empresa')} />
+            <Input label="Empresa (opcional)" autoComplete="organization" hint="Opcional. Mínimo 2 y máximo 100 caracteres." error={errors.laboral?.empresa?.message} maxLength={100} {...register('laboral.empresa')} />
             <Controller
               name="laboral.ingresoMensual"
               control={control}
@@ -344,7 +416,17 @@ export default function RegisterPage() {
         {step === 5 && (
           <Grid>
             <div className="sm:col-span-2">
-              <Input label="Usuario" autoComplete="username" autoCapitalize="none" spellCheck={false} required error={errors.seguridad?.username?.message} maxLength={50} {...register('seguridad.username')} />
+              <Input
+                label="Usuario"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                hint="De 4 a 50 caracteres (sin espacios ni acentos)."
+                error={errors.seguridad?.username?.message}
+                maxLength={50}
+                {...register('seguridad.username', { onBlur: () => { void verifyUsernameAvailability(); } })}
+              />
             </div>
             <Input label="Contraseña" type="password" autoComplete="new-password" required hint={PASSWORD_HINT} error={errors.seguridad?.password?.message} maxLength={72} {...register('seguridad.password')} />
             <Input label="Confirmar contraseña" type="password" autoComplete="new-password" required error={errors.confirmPassword?.message} maxLength={72} {...register('confirmPassword')} />
@@ -355,13 +437,13 @@ export default function RegisterPage() {
 
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
           {step > 0 ? (
-            <Button variant="secondary" onClick={() => setStep((s) => s - 1)} disabled={registration.isPending}>
+            <Button variant="secondary" onClick={() => setStep((s) => s - 1)} disabled={registration.isPending || checkingAvailability}>
               Atrás
             </Button>
           ) : (
             <span />
           )}
-          <Button type="submit" loading={registration.isPending}>
+          <Button type="submit" loading={registration.isPending || checkingAvailability}>
             {isLast ? (registration.isPending ? 'Creando cuenta…' : 'Crear cuenta') : 'Siguiente'}
           </Button>
         </div>

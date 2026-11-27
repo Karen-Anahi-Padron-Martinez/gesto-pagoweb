@@ -42,3 +42,11 @@ export async function fetchPostalCode(cp: string) {
 export async function fetchMunicipalities(estado: string) {
   return (await clientsApi.municipalities(estado)).data;
 }
+
+export async function checkEmailAvailable(correo: string) {
+  return (await clientsApi.checkAvailability({ correo: correo.trim().toLowerCase() })).data;
+}
+
+export async function checkUsernameAvailable(username: string) {
+  return (await clientsApi.checkAvailability({ username: username.trim() })).data;
+}

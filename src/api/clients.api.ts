@@ -1,5 +1,6 @@
 import { request } from './client';
 import {
+  availabilitySchema,
   municipalitiesSchema,
   onboardingCatalogsSchema,
   postalCodeInfoSchema,
@@ -11,6 +12,14 @@ import {
 export const clientsApi = {
   register: (body: RegisterRequest) =>
     request(registerResponseSchema, { method: 'POST', url: '/api/clientes', data: body }),
+
+  checkAvailability: (body: { correo?: string; username?: string }) =>
+    request(availabilitySchema, {
+      method: 'POST',
+      url: '/api/clientes/validar',
+      data: body,
+      skipAuthRedirect: true,
+    }),
 
   onboardingCatalogs: () => request(onboardingCatalogsSchema, { method: 'GET', url: '/api/catalogos' }),
 
