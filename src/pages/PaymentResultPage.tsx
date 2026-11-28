@@ -64,7 +64,7 @@ export default function PaymentResultPage() {
         </div>
       )}
 
-      {outcome.kind === 'exito' && (
+      {(outcome.kind === 'exito' || outcome.kind === 'rechazado') && (
         <Alert tone="info">
           Enviamos una copia de este comprobante a tu correo electrónico registrado.
         </Alert>
