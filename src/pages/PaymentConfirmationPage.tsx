@@ -15,7 +15,7 @@ import { Modal } from '../components/Modal';
 import { ProductHeader } from '../components/ProductHeader';
 import { Spinner } from '../components/Loader';
 import { errorMessage } from '../utils/errors';
-import { formatCurrency, formatDateTime, maskTail } from '../utils/format';
+import { formatCurrency, maskTail } from '../utils/format';
 import { digitsOnly } from '../utils/sanitize';
 
 export default function PaymentConfirmationPage() {
@@ -27,11 +27,12 @@ export default function PaymentConfirmationPage() {
   const profile = useProfile();
   const requestCode = useRequestCode();
   const apply = useApplyPayment();
-  const usesGoogle2FA = codeRequest?.metodo2fa === 'GOOGLE_AUTHENTICATOR' || profile.data?.google2faHabilitado === true;
+  const needsGoogleSetup = profile.data?.google2faHabilitado === false || codeRequest?.requiereConfiguracion2fa === true;
 
   const [accepted, setAccepted] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingCode, setPendingCode] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const {
     register,
@@ -101,42 +102,63 @@ export default function PaymentConfirmationPage() {
           />
           Confirmo que los datos son correctos y autorizo el cargo de {formatCurrency(validation.monto)} a mi cuenta.
         </label>
-        <Button className="mt-4" variant="secondary" disabled={!accepted || apply.isPending} loading={requestCode.isPending} onClick={() => requestCode.mutate()}>
-          {usesGoogle2FA
-            ? (codeRequest ? 'Validar nuevamente' : 'Autorizar con Google Authenticator')
-            : (codeRequest ? 'Reenviar código' : 'Enviar código de verificación')}
-        </Button>
-        <div aria-live="polite" className="mt-4">
+        {needsGoogleSetup && !codeRequest?.qrCodeDataUrl && (
+          <Button className="mt-4" variant="secondary" disabled={!accepted || apply.isPending} loading={requestCode.isPending} onClick={() => requestCode.mutate()}>
+            Mostrar código QR de Google Authenticator
+          </Button>
+        )}
+        <div aria-live="polite" className="mt-4 flex flex-col gap-3">
           {requestCode.isError && <Alert tone="danger">{errorMessage(requestCode.error)}</Alert>}
-          {codeRequest && !requestCode.isError && (
-            codeRequest.metodo2fa === 'GOOGLE_AUTHENTICATOR' ? (
-              <Alert tone="info" title="Google Authenticator">
-                Abre tu app Google Authenticator e ingresa el código de 6 dígitos en el paso 2.
-              </Alert>
-            ) : (
-              <Alert tone="info" title="Código enviado">
-                Enviamos un código de 6 dígitos a {codeRequest.correoEnmascarado ?? 'tu correo registrado'}.
-                {codeRequest.expiraEn && ` Vence ${formatDateTime(codeRequest.expiraEn)}.`}
-              </Alert>
-            )
+          {codeRequest?.qrCodeDataUrl ? (
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
+              <p className="text-sm font-medium text-slate-800">Escanea el código QR en Google Authenticator:</p>
+              <img
+                src={codeRequest.qrCodeDataUrl}
+                alt="Código QR para Google Authenticator"
+                className="size-44 rounded-lg border border-slate-200 bg-white p-2"
+              />
+              {codeRequest.secreto2fa && (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <code className="rounded bg-white px-2.5 py-1 font-mono text-xs font-semibold tracking-wider text-slate-900 ring-1 ring-slate-200">
+                    {codeRequest.secreto2fa}
+                  </code>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(codeRequest.secreto2fa ?? '').then(() => {
+                        setCopied(true);
+                        setTimeout(() => setCopied(false), 2000);
+                      });
+                    }}
+                  >
+                    {copied ? 'Copiada' : 'Copiar clave'}
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <Alert tone="info" title="Google Authenticator">
+              No enviamos correo para autorizar pagos. Abre tu app Google Authenticator e ingresa el código de 6 dígitos abajo.
+            </Alert>
           )}
         </div>
       </Card>
 
-      <Card title="2. Confirma el pago">
+      <Card title="2. Confirma el pago con Google Authenticator">
         <form onSubmit={handleSubmit(openConfirmation)} noValidate className="flex flex-col gap-4">
           <Input
-            label={usesGoogle2FA ? 'Código de Google Authenticator' : 'Código de verificación'}
+            label="Código de Google Authenticator"
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
             required
-            disabled={!codeRequest || apply.isPending}
+            hint="Ingresa el código temporal de 6 dígitos de tu app Google Authenticator."
+            disabled={!accepted || apply.isPending}
             error={errors.codigo?.message}
             {...register('codigo', { setValueAs: (v: string) => digitsOnly(v) })}
           />
           {apply.isError && <Alert tone="danger" title="No se realizó el pago">{errorMessage(apply.error)}</Alert>}
-          <Button type="submit" fullWidth disabled={!accepted || !codeRequest} loading={apply.isPending}>
+          <Button type="submit" fullWidth disabled={!accepted} loading={apply.isPending}>
             Confirmar pago
           </Button>
         </form>

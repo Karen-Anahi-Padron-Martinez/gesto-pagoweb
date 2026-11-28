@@ -49,6 +49,10 @@ export type ReferenceValidation = z.infer<typeof referenceValidationSchema>;
 export const codeRequestSchema = z.object({
   mensaje: z.string().nullish(),
   metodo2fa: z.string().nullish(),
+  requiereConfiguracion2fa: z.boolean().nullish(),
+  secreto2fa: z.string().nullish(),
+  otpauthUri2fa: z.string().nullish(),
+  qrCodeDataUrl: z.string().nullish(),
   correoEnmascarado: z.string().nullish(),
   numeroCuenta: z.string().nullish(),
   idProducto: z.number().nullish(),

@@ -150,23 +150,62 @@ function CodeStep({
     formState: { errors },
   } = useForm<LoginCodeForm>({ resolver: zodResolver(loginCodeFormSchema), defaultValues: { codigo: '' } });
 
+  const [copied, setCopied] = useState(false);
+
   // Al guardar la sesión, PublicOnlyRoute redirige a la ruta solicitada
   const onSubmit = ({ codigo }: LoginCodeForm) => verify.mutate({ username: challenge.username, codigo });
-  const isGoogle = challenge.metodo2fa === 'GOOGLE_AUTHENTICATOR';
+  const isGoogle = challenge.metodo2fa === 'GOOGLE_AUTHENTICATOR' || challenge.requiereConfiguracion2fa === true;
+  const needsSetup = Boolean(challenge.requiereConfiguracion2fa && challenge.qrCodeDataUrl);
+
+  const copySecret = async () => {
+    if (!challenge.secreto2fa) return;
+    try {
+      await navigator.clipboard.writeText(challenge.secreto2fa);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // El usuario puede copiar manualmente el texto visible
+    }
+  };
 
   return (
     <AuthShell
-      title="Verifica que eres tú"
+      title={needsSetup ? 'Vincula Google Authenticator' : 'Verifica que eres tú'}
       subtitle={
-        isGoogle
-          ? 'Abre tu app Google Authenticator e ingresa el código de 6 dígitos.'
-          : `Enviamos un código de 6 dígitos a ${challenge.correoEnmascarado ?? 'tu correo registrado'}.`
+        needsSetup
+          ? 'Escanea el código QR con Google Authenticator e ingresa el código de 6 dígitos para entrar.'
+          : isGoogle
+            ? 'Abre tu app Google Authenticator e ingresa el código de 6 dígitos.'
+            : `Enviamos un código de 6 dígitos a ${challenge.correoEnmascarado ?? 'tu correo registrado'}.`
       }
     >
       <div className="mb-4 flex flex-col gap-3">
         {verify.isError && <Alert tone="danger">{errorMessage(verify.error)}</Alert>}
         {resendError && <Alert tone="danger">{resendError}</Alert>}
       </div>
+
+      {needsSetup && (
+        <div className="mb-5 flex flex-col items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
+          <img
+            src={challenge.qrCodeDataUrl ?? ''}
+            alt="Código QR para Google Authenticator"
+            className="size-48 rounded-lg border border-slate-200 bg-white p-2"
+          />
+          {challenge.secreto2fa && (
+            <div className="flex flex-col items-center gap-1.5">
+              <p className="text-xs text-slate-600">¿No puedes escanear? Ingresa esta clave manual:</p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <code className="rounded bg-white px-2.5 py-1 font-mono text-xs font-semibold tracking-wider text-slate-900 ring-1 ring-slate-200">
+                  {challenge.secreto2fa}
+                </code>
+                <Button variant="ghost" onClick={() => { void copySecret(); }}>
+                  {copied ? 'Copiada' : 'Copiar clave'}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
         <Input
@@ -186,7 +225,7 @@ function CodeStep({
           {...register('codigo', { setValueAs: (v: string) => digitsOnly(v) })}
         />
         <Button type="submit" fullWidth loading={verify.isPending}>
-          {verify.isPending ? 'Verificando…' : 'Entrar'}
+          {verify.isPending ? 'Verificando…' : needsSetup ? 'Activar y entrar' : 'Entrar'}
         </Button>
       </form>
 

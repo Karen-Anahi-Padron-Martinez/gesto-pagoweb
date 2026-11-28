@@ -21,7 +21,6 @@ export function TransactionDetails({
           { label: 'Estado', value: <StatusBadge estatus={payment.estatus} /> },
           { label: 'Folio (UPC)', value: payment.upc },
           { label: 'Autorización', value: payment.numAutorizacion },
-          { label: 'ID de transacción del proveedor', value: payment.idTxProveedor },
           { label: 'Servicio', value: payment.nombreProducto ?? payment.nombreServicio ?? serviceName ?? null },
           ...(payment.referencia || payment.telefono ? [{ label: 'Referencia', value: payment.referencia ?? payment.telefono }] : []),
           { label: 'Cuenta de cargo', value: maskTail(payment.numeroCuenta) },
