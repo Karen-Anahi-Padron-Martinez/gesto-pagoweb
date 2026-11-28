@@ -152,9 +152,17 @@ function CodeStep({
 
   // Al guardar la sesión, PublicOnlyRoute redirige a la ruta solicitada
   const onSubmit = ({ codigo }: LoginCodeForm) => verify.mutate({ username: challenge.username, codigo });
+  const isGoogle = challenge.metodo2fa === 'GOOGLE_AUTHENTICATOR';
 
   return (
-    <AuthShell title="Verifica que eres tú" subtitle={`Enviamos un código de 6 dígitos a ${challenge.correoEnmascarado ?? 'tu correo registrado'}.`}>
+    <AuthShell
+      title="Verifica que eres tú"
+      subtitle={
+        isGoogle
+          ? 'Abre tu app Google Authenticator e ingresa el código de 6 dígitos.'
+          : `Enviamos un código de 6 dígitos a ${challenge.correoEnmascarado ?? 'tu correo registrado'}.`
+      }
+    >
       <div className="mb-4 flex flex-col gap-3">
         {verify.isError && <Alert tone="danger">{errorMessage(verify.error)}</Alert>}
         {resendError && <Alert tone="danger">{resendError}</Alert>}
@@ -162,13 +170,17 @@ function CodeStep({
 
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
         <Input
-          label="Código de verificación"
+          label={isGoogle ? 'Código de Google Authenticator' : 'Código de verificación'}
           inputMode="numeric"
           autoComplete="one-time-code"
           maxLength={6}
           autoFocus
           required
-          hint="El código vence en 5 minutos y solo se puede usar una vez."
+          hint={
+            isGoogle
+              ? 'El código cambia cada 30 segundos en Google Authenticator.'
+              : 'El código vence en 5 minutos y solo se puede usar una vez.'
+          }
           className="text-center text-lg tracking-[0.5em]"
           error={errors.codigo?.message}
           {...register('codigo', { setValueAs: (v: string) => digitsOnly(v) })}
@@ -182,9 +194,11 @@ function CodeStep({
         <Button variant="ghost" onClick={onBack} disabled={verify.isPending}>
           Cambiar usuario
         </Button>
-        <Button variant="ghost" onClick={onResend} loading={resending} disabled={verify.isPending}>
-          Reenviar código
-        </Button>
+        {!isGoogle && (
+          <Button variant="ghost" onClick={onResend} loading={resending} disabled={verify.isPending}>
+            Reenviar código
+          </Button>
+        )}
       </div>
     </AuthShell>
   );

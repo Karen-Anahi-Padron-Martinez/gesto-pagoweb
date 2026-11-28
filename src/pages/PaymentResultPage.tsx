@@ -64,6 +64,12 @@ export default function PaymentResultPage() {
         </div>
       )}
 
+      {outcome.kind === 'exito' && (
+        <Alert tone="info">
+          Enviamos una copia de este comprobante a tu correo electrónico registrado.
+        </Alert>
+      )}
+
       {outcome.payment && (
         <Card
           title={
@@ -73,7 +79,11 @@ export default function PaymentResultPage() {
             </span>
           }
         >
-          <TransactionDetails payment={outcome.payment} serviceName={serviceName} />
+          <TransactionDetails
+            payment={outcome.payment}
+            serviceName={serviceName}
+            legend={outcome.payment.leyenda ?? product?.descripcion}
+          />
         </Card>
       )}
 

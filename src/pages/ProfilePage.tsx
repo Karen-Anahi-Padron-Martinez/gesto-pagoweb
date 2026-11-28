@@ -1,10 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useChangePassword, useProfile, useUpdateProfile } from '../hooks/useProfile';
-import { useMunicipalities, useOnboardingCatalogs, usePostalCodeAutofill } from '../hooks/useRegister';
+import { useActivateGoogle2FA, useChangePassword, useDeactivateGoogle2FA, useProfile, useStartGoogle2FA, useUpdateProfile } from '../hooks/useProfile';
+import { mergeUniqueOptions, useColonias, useMunicipalities, useOnboardingCatalogs, usePostalCodeAutofill } from '../hooks/useRegister';
 import { changePasswordFormSchema, type ChangePasswordForm } from '../models/auth';
-import { profileFormSchema, type Profile, type ProfileForm } from '../models/profile';
+import { profileFormSchema, type Google2FASetup, type Profile, type ProfileForm } from '../models/profile';
 import type { CatalogItem } from '../models/register';
 import { INCOME_RANGE_OPTIONS, incomeToRangeValue, PASSWORD_HINT } from '../models/validation';
 import { Alert } from '../components/Alert';
@@ -91,12 +91,14 @@ function EditProfileForm({ profile, onCancel, onSaved }: { profile: Profile; onC
   } = useForm<ProfileForm>({
     resolver: zodResolver(profileFormSchema()),
     defaultValues: toFormValues(profile),
-    mode: 'onTouched',
+    mode: 'onChange',
   });
 
   const postalCodeValue = watch('domicilio.codigoPostal');
   const estadoValue = watch('domicilio.estado');
+  const municipioValue = watch('domicilio.municipio');
   const municipalities = useMunicipalities(estadoValue);
+  const coloniasQuery = useColonias(estadoValue, municipioValue);
   const postalLookup = usePostalCodeAutofill({
     postalCode: postalCodeValue,
     catalogs: catalogs.data,
@@ -112,6 +114,7 @@ function EditProfileForm({ profile, onCancel, onSaved }: { profile: Profile; onC
       }
     },
   });
+  const coloniaOptions = mergeUniqueOptions(postalLookup.colonias, coloniasQuery.data);
 
   if (catalogs.isPending) return <Loader label="Cargando formulario…" />;
   if (catalogs.isError) {
@@ -127,10 +130,10 @@ function EditProfileForm({ profile, onCancel, onSaved }: { profile: Profile; onC
       <Alert tone="info">Tu CURP, RFC y correo electrónico no se pueden modificar. Si hay un error en ellos, comunícate con nosotros.</Alert>
 
       <Fieldset legend="Datos personales">
-        <Input label="Nombre" autoComplete="given-name" maxLength={50} required hint="Solo letras, máximo 50 caracteres." onInput={onLettersInput} error={errors.nombre?.message} {...register('nombre')} />
-        <Input label="Segundo nombre (opcional)" autoComplete="additional-name" maxLength={50} hint="Solo letras, máximo 50 caracteres." onInput={onLettersInput} error={errors.segundoNombre?.message} {...register('segundoNombre')} />
-        <Input label="Apellido paterno" autoComplete="family-name" maxLength={50} required hint="Solo letras, máximo 50 caracteres." onInput={onLettersInput} error={errors.apellidoPaterno?.message} {...register('apellidoPaterno')} />
-        <Input label="Apellido materno" maxLength={50} required hint="Solo letras, máximo 50 caracteres." onInput={onLettersInput} error={errors.apellidoMaterno?.message} {...register('apellidoMaterno')} />
+        <Input label="Nombre" autoComplete="given-name" maxLength={50} required hint="Solo letras, mínimo 3 y máximo 50 caracteres." onInput={onLettersInput} error={errors.nombre?.message} {...register('nombre')} />
+        <Input label="Segundo nombre (opcional)" autoComplete="additional-name" maxLength={50} hint="Opcional. Solo letras, mínimo 3 y máximo 50 caracteres." onInput={onLettersInput} error={errors.segundoNombre?.message} {...register('segundoNombre')} />
+        <Input label="Apellido paterno" autoComplete="family-name" maxLength={50} required hint="Solo letras, mínimo 3 y máximo 50 caracteres." onInput={onLettersInput} error={errors.apellidoPaterno?.message} {...register('apellidoPaterno')} />
+        <Input label="Apellido materno" maxLength={50} required hint="Solo letras, mínimo 3 y máximo 50 caracteres." onInput={onLettersInput} error={errors.apellidoMaterno?.message} {...register('apellidoMaterno')} />
         <Input label="Fecha de nacimiento" type="date" autoComplete="bday" required error={errors.fechaNacimiento?.message} {...register('fechaNacimiento')} />
         <Select label="Sexo" required options={toOptions(c.sexos)} error={errors.sexo?.message} {...register('sexo')} />
         <Select label="Nacionalidad" required options={toOptions(c.nacionalidades)} error={errors.nacionalidad?.message} {...register('nacionalidad')} />
@@ -194,8 +197,9 @@ function EditProfileForm({ profile, onCancel, onSaved }: { profile: Profile; onC
               onBlur={field.onBlur}
               name={field.name}
               ref={field.ref}
-              options={postalLookup.colonias}
-              placeholder={postalLookup.colonias.length > 0 ? 'Selecciona o escribe tu colonia' : 'Nombre de tu colonia'}
+              options={coloniaOptions}
+              loading={postalLookup.isLoading || coloniasQuery.isFetching}
+              placeholder={coloniaOptions.length > 0 ? 'Selecciona o escribe tu colonia' : 'Nombre de tu colonia'}
               error={errors.domicilio?.colonia?.message}
             />
           )}
@@ -238,6 +242,198 @@ function EditProfileForm({ profile, onCancel, onSaved }: { profile: Profile; onC
         </Button>
       </div>
     </form>
+  );
+}
+
+function Google2FACard({ enabled }: { enabled: boolean }) {
+  const start = useStartGoogle2FA();
+  const activate = useActivateGoogle2FA();
+  const deactivate = useDeactivateGoogle2FA();
+
+  const [setup, setSetup] = useState<Google2FASetup | null>(null);
+  const [code, setCode] = useState('');
+  const [showDisable, setShowDisable] = useState(false);
+  const [disablePassword, setDisablePassword] = useState('');
+  const [disableCode, setDisableCode] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const onStart = () => {
+    setNotice(null);
+    activate.reset();
+    start.mutate(undefined, {
+      onSuccess: (data) => {
+        setSetup(data);
+        setCode('');
+      },
+    });
+  };
+
+  const onActivate = (e: FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{6}$/.test(code)) return;
+    activate.mutate(code, {
+      onSuccess: () => {
+        setSetup(null);
+        setCode('');
+        setNotice('Google Authenticator quedó activado. Úsalo para iniciar sesión y autorizar tus pagos.');
+      },
+    });
+  };
+
+  const onDeactivate = (e: FormEvent) => {
+    e.preventDefault();
+    if (!disablePassword || !/^\d{6}$/.test(disableCode)) return;
+    deactivate.mutate(
+      { passwordActual: disablePassword, codigo: disableCode },
+      {
+        onSuccess: () => {
+          setShowDisable(false);
+          setDisablePassword('');
+          setDisableCode('');
+          setNotice('Google Authenticator fue desactivado. Tus códigos volverán a enviarse por correo.');
+        },
+      },
+    );
+  };
+
+  const copySecret = async () => {
+    if (!setup?.secreto) return;
+    try {
+      await navigator.clipboard.writeText(setup.secreto);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // El usuario puede copiar manualmente el texto visible
+    }
+  };
+
+  return (
+    <Card
+      title="Verificación en dos pasos (Google Authenticator)"
+      actions={
+        <span
+          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+            enabled ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600'
+          }`}
+        >
+          {enabled ? 'Activado' : 'Desactivado'}
+        </span>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-slate-600">
+          Vincula Google Authenticator para generar códigos temporales de 6 dígitos al iniciar sesión y autorizar pagos sin esperar correos.
+        </p>
+
+        {notice && <Alert tone="success">{notice}</Alert>}
+        {start.isError && <Alert tone="danger">{errorMessage(start.error)}</Alert>}
+        {activate.isError && <Alert tone="danger">{errorMessage(activate.error)}</Alert>}
+        {deactivate.isError && <Alert tone="danger">{errorMessage(deactivate.error)}</Alert>}
+
+        {!enabled && !setup && (
+          <Button variant="secondary" onClick={onStart} loading={start.isPending} className="self-start">
+            Activar Google Authenticator
+          </Button>
+        )}
+
+        {!enabled && setup && (
+          <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <p className="text-sm font-medium text-slate-800">
+              1. Escanea este código QR con la app Google Authenticator:
+            </p>
+            <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
+              <img
+                src={setup.qrCodeDataUrl}
+                alt="Código QR para Google Authenticator"
+                className="size-48 rounded-lg border border-slate-200 bg-white p-2"
+              />
+              <div className="flex flex-1 flex-col gap-2 text-sm text-slate-600">
+                <p>¿No puedes escanear el QR? Ingresa esta clave manual en Google Authenticator:</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <code className="rounded bg-white px-2.5 py-1.5 font-mono text-sm font-semibold tracking-wider text-slate-900 ring-1 ring-slate-200">
+                    {setup.secreto}
+                  </code>
+                  <Button variant="ghost" onClick={() => { void copySecret(); }}>
+                    {copied ? 'Copiada' : 'Copiar clave'}
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            <form onSubmit={onActivate} noValidate className="flex flex-col gap-3 border-t border-slate-200 pt-4">
+              <Input
+                label="2. Código de 6 dígitos de Google Authenticator"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                required
+                value={code}
+                onChange={(e) => setCode(digitsOnly(e.target.value))}
+                placeholder="000000"
+                className="max-w-xs text-center font-mono text-lg tracking-[0.4em]"
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" disabled={code.length !== 6} loading={activate.isPending}>
+                  Confirmar y activar
+                </Button>
+                <Button variant="secondary" onClick={() => setSetup(null)} disabled={activate.isPending}>
+                  Cancelar
+                </Button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {enabled && !showDisable && (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setNotice(null);
+              deactivate.reset();
+              setShowDisable(true);
+            }}
+            className="self-start"
+          >
+            Desactivar Google Authenticator
+          </Button>
+        )}
+
+        {enabled && showDisable && (
+          <form onSubmit={onDeactivate} noValidate className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <p className="text-sm text-slate-700">
+              Para desactivar Google Authenticator confirma tu contraseña actual y el código vigente de la app.
+            </p>
+            <Input
+              label="Contraseña actual"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={disablePassword}
+              onChange={(e) => setDisablePassword(e.target.value)}
+            />
+            <Input
+              label="Código de Google Authenticator"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              required
+              value={disableCode}
+              onChange={(e) => setDisableCode(digitsOnly(e.target.value))}
+              className="max-w-xs text-center font-mono text-lg tracking-[0.4em]"
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={!disablePassword || disableCode.length !== 6} loading={deactivate.isPending}>
+                Confirmar desactivación
+              </Button>
+              <Button variant="secondary" onClick={() => setShowDisable(false)} disabled={deactivate.isPending}>
+                Cancelar
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
+    </Card>
   );
 }
 
@@ -345,6 +541,8 @@ export default function ProfilePage() {
           />
         </Card>
       )}
+
+      {profile.isSuccess && <Google2FACard enabled={Boolean(profile.data.google2faHabilitado)} />}
 
       <ChangePasswordCard />
     </div>

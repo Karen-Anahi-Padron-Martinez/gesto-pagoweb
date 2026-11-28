@@ -29,6 +29,7 @@ export type LoginCodeForm = z.infer<typeof loginCodeFormSchema>;
 export const loginChallengeSchema = z.object({
   requiereCodigo: z.boolean(),
   username: z.string(),
+  metodo2fa: z.string().nullish(),
   correoEnmascarado: z.string().nullish(),
   codigoExpiraEn: z.string().nullish(),
   mensaje: z.string().nullish(),

@@ -74,9 +74,20 @@ export const profileSchema = z.object({
   numeroCuenta: z.string().nullish(),
   estatusCuenta: z.string().nullish(),
   fechaRegistro: z.string().nullish(),
+  google2faHabilitado: z.boolean().nullish(),
   datosEditables: editableSchema.nullish(),
 });
 export type Profile = z.infer<typeof profileSchema>;
+
+export const google2faSetupSchema = z.object({
+  habilitado: z.boolean(),
+  secreto: z.string(),
+  otpauthUri: z.string(),
+  qrCodeDataUrl: z.string(),
+  emisor: z.string().nullish(),
+  cuenta: z.string().nullish(),
+});
+export type Google2FASetup = z.infer<typeof google2faSetupSchema>;
 
 /** SaldoResponse (POST /api/perfil/saldo); solo los campos que muestra la app. */
 export const balanceSchema = z

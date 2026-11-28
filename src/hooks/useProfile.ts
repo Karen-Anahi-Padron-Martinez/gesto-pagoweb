@@ -66,3 +66,29 @@ export function useChangePassword() {
     mutationFn: (body: { passwordActual: string; nuevaPassword: string }) => profileApi.changePassword(body),
   });
 }
+
+export function useStartGoogle2FA() {
+  return useMutation({
+    mutationFn: async () => (await profileApi.startGoogle2FA()).data,
+  });
+}
+
+export function useActivateGoogle2FA() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (codigo: string) => profileApi.activateGoogle2FA(codigo),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: PROFILE_QUERY_KEY });
+    },
+  });
+}
+
+export function useDeactivateGoogle2FA() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { passwordActual: string; codigo: string }) => profileApi.deactivateGoogle2FA(body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: PROFILE_QUERY_KEY });
+    },
+  });
+}

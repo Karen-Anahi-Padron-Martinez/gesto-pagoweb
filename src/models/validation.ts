@@ -18,7 +18,7 @@ export const name = (label: string) =>
   z
     .string()
     .trim()
-    .min(2, `${label}: mínimo 2 caracteres`)
+    .min(3, `${label}: mínimo 3 caracteres`)
     .max(50, `${label}: máximo 50 caracteres`)
     .regex(NAME_REGEX, `${label}: solo letras y espacios`);
 
@@ -26,6 +26,7 @@ export const optionalName = (label: string) =>
   z
     .string()
     .trim()
+    .refine((v) => v.length === 0 || v.length >= 3, `${label}: mínimo 3 caracteres`)
     .max(50, `${label}: máximo 50 caracteres`)
     .regex(/^[a-zA-ZáéíóúÁÉÍÓÚüÜñÑ\s]*$/, `${label}: solo letras y espacios`);
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { fetchMunicipalities, fetchOnboardingCatalogs, fetchPostalCode, registerClient } from '../services/register.service';
+import { fetchColonias, fetchMunicipalities, fetchOnboardingCatalogs, fetchPostalCode, registerClient } from '../services/register.service';
 import type { OnboardingCatalogs, PostalCodeInfo, RegisterForm } from '../models/register';
 import { digitsOnly } from '../utils/sanitize';
 
@@ -25,6 +25,31 @@ export function useMunicipalities(estado: string | undefined) {
     staleTime: 60 * 60 * 1000,
     retry: false,
   });
+}
+
+export function useColonias(estado: string | undefined, municipio: string | undefined) {
+  const est = (estado ?? '').trim();
+  const mun = (municipio ?? '').trim();
+  return useQuery({
+    queryKey: ['colonias', est, mun],
+    queryFn: () => fetchColonias(est, mun),
+    enabled: est.length > 0 && mun.length > 0,
+    staleTime: 60 * 60 * 1000,
+    retry: false,
+  });
+}
+
+export function mergeUniqueOptions(primary: string[], secondary: string[] = []): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of [...primary, ...secondary]) {
+    const key = item.trim().toLowerCase();
+    if (key && !seen.has(key)) {
+      seen.add(key);
+      out.push(item);
+    }
+  }
+  return out;
 }
 
 /**

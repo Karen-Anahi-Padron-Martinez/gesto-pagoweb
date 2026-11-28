@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { usePaymentFlowStore } from '../store/payment-flow.store';
 import { useSessionStore } from '../store/session.store';
 import { useApplyPayment, useRequestCode } from '../hooks/usePayment';
+import { useProfile } from '../hooks/useProfile';
 import { verificationCodeSchema, type ValidatedOperation, type VerificationCodeForm } from '../models/payment';
 import { Alert } from '../components/Alert';
 import { Button } from '../components/Button';
@@ -23,8 +24,10 @@ export default function PaymentConfirmationPage() {
   const codeRequest = usePaymentFlowStore((s) => s.codeRequest);
   const previousOutcome = usePaymentFlowStore((s) => s.outcome);
   const user = useSessionStore((s) => s.session?.user);
+  const profile = useProfile();
   const requestCode = useRequestCode();
   const apply = useApplyPayment();
+  const usesGoogle2FA = codeRequest?.metodo2fa === 'GOOGLE_AUTHENTICATOR' || profile.data?.google2faHabilitado === true;
 
   const [accepted, setAccepted] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -69,7 +72,6 @@ export default function PaymentConfirmationPage() {
               { label: 'Validación', value: validation.mensaje },
               { label: 'Cuenta de cargo', value: maskTail(user?.numeroCuenta) },
               { label: 'Importe', value: formatCurrency(validation.monto) },
-              { label: 'Comisión', value: 'La determina el proveedor; aparece en tu comprobante' },
             ]}
           />
           <div className="mt-2 flex items-center justify-between border-t border-slate-200 pt-3">
@@ -100,15 +102,23 @@ export default function PaymentConfirmationPage() {
           Confirmo que los datos son correctos y autorizo el cargo de {formatCurrency(validation.monto)} a mi cuenta.
         </label>
         <Button className="mt-4" variant="secondary" disabled={!accepted || apply.isPending} loading={requestCode.isPending} onClick={() => requestCode.mutate()}>
-          {codeRequest ? 'Reenviar código' : 'Enviar código de verificación'}
+          {usesGoogle2FA
+            ? (codeRequest ? 'Validar nuevamente' : 'Autorizar con Google Authenticator')
+            : (codeRequest ? 'Reenviar código' : 'Enviar código de verificación')}
         </Button>
         <div aria-live="polite" className="mt-4">
           {requestCode.isError && <Alert tone="danger">{errorMessage(requestCode.error)}</Alert>}
           {codeRequest && !requestCode.isError && (
-            <Alert tone="info" title="Código enviado">
-              Enviamos un código de 6 dígitos a {codeRequest.correoEnmascarado ?? 'tu correo registrado'}.
-              {codeRequest.expiraEn && ` Vence ${formatDateTime(codeRequest.expiraEn)}.`}
-            </Alert>
+            codeRequest.metodo2fa === 'GOOGLE_AUTHENTICATOR' ? (
+              <Alert tone="info" title="Google Authenticator">
+                Abre tu app Google Authenticator e ingresa el código de 6 dígitos en el paso 2.
+              </Alert>
+            ) : (
+              <Alert tone="info" title="Código enviado">
+                Enviamos un código de 6 dígitos a {codeRequest.correoEnmascarado ?? 'tu correo registrado'}.
+                {codeRequest.expiraEn && ` Vence ${formatDateTime(codeRequest.expiraEn)}.`}
+              </Alert>
+            )
           )}
         </div>
       </Card>
@@ -116,7 +126,7 @@ export default function PaymentConfirmationPage() {
       <Card title="2. Confirma el pago">
         <form onSubmit={handleSubmit(openConfirmation)} noValidate className="flex flex-col gap-4">
           <Input
-            label="Código de verificación"
+            label={usesGoogle2FA ? 'Código de Google Authenticator' : 'Código de verificación'}
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}

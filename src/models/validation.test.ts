@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CURP_REGEX, RFC_REGEX, incomeToRangeValue, strongPassword, username, addressText, company } from './validation';
+import { CURP_REGEX, RFC_REGEX, incomeToRangeValue, name, optionalName, strongPassword, username, addressText, company } from './validation';
 import { postalCodeInfoSchema, registerFormSchema } from './register';
 import { profileFormSchema } from './profile';
 
@@ -54,6 +54,11 @@ describe('campos de texto', () => {
     expect(company.safeParse('').success).toBe(true);
     expect(company.safeParse('A').success).toBe(false);
     expect(company.safeParse('AB').success).toBe(true);
+    expect(name('Nombre').safeParse('An').success).toBe(false);
+    expect(name('Nombre').safeParse('Ana').success).toBe(true);
+    expect(optionalName('Segundo nombre').safeParse('').success).toBe(true);
+    expect(optionalName('Segundo nombre').safeParse('Lu').success).toBe(false);
+    expect(optionalName('Segundo nombre').safeParse('Luz').success).toBe(true);
   });
 });
 

@@ -43,6 +43,10 @@ export async function fetchMunicipalities(estado: string) {
   return (await clientsApi.municipalities(estado)).data;
 }
 
+export async function fetchColonias(estado: string, municipio: string) {
+  return (await clientsApi.colonias(estado, municipio)).data;
+}
+
 export async function checkEmailAvailable(correo: string) {
   return (await clientsApi.checkAvailability({ correo: correo.trim().toLowerCase() })).data;
 }

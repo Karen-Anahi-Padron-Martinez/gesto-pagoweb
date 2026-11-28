@@ -31,6 +31,7 @@ export const paymentSchema = z.object({
   nombreServicio: z.string().nullish(),
   categoria: z.string().nullish(),
   logoUrl: z.string().nullish(),
+  leyenda: z.string().nullish(),
 });
 export type Payment = z.infer<typeof paymentSchema>;
 
@@ -47,6 +48,7 @@ export type ReferenceValidation = z.infer<typeof referenceValidationSchema>;
 /** SolicitarCodigoPagoResponse (POST /api/pagos/solicitar-codigo). */
 export const codeRequestSchema = z.object({
   mensaje: z.string().nullish(),
+  metodo2fa: z.string().nullish(),
   correoEnmascarado: z.string().nullish(),
   numeroCuenta: z.string().nullish(),
   idProducto: z.number().nullish(),

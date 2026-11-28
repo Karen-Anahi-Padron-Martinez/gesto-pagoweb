@@ -38,4 +38,12 @@ export const clientsApi = {
       params: { estado },
       skipAuthRedirect: true,
     }),
+
+  colonias: (estado: string, municipio: string) =>
+    request(municipalitiesSchema, {
+      method: 'GET',
+      url: '/api/catalogos/colonias',
+      params: { estado, municipio },
+      skipAuthRedirect: true,
+    }),
 };

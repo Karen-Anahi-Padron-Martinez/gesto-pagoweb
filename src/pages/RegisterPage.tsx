@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Controller, useForm, type FieldErrors, type FieldPath } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate } from 'react-router-dom';
-import { useMunicipalities, useOnboardingCatalogs, usePostalCodeAutofill, useRegister } from '../hooks/useRegister';
+import { mergeUniqueOptions, useColonias, useMunicipalities, useOnboardingCatalogs, usePostalCodeAutofill, useRegister } from '../hooks/useRegister';
 import { checkEmailAvailable, checkUsernameAvailable } from '../services/register.service';
 import { registerFormSchema, type CatalogItem, type RegisterForm } from '../models/register';
 import { Alert } from '../components/Alert';
@@ -142,11 +142,13 @@ export default function RegisterPage() {
     setError,
     clearErrors,
     formState: { errors },
-  } = useForm<RegisterForm>({ resolver: zodResolver(registerFormSchema), defaultValues: DEFAULTS, mode: 'onTouched' });
+  } = useForm<RegisterForm>({ resolver: zodResolver(registerFormSchema), defaultValues: DEFAULTS, mode: 'onChange' });
 
   const postalCodeValue = watch('domicilio.codigoPostal');
   const estadoValue = watch('domicilio.estado');
+  const municipioValue = watch('domicilio.municipio');
   const municipalities = useMunicipalities(estadoValue);
+  const coloniasQuery = useColonias(estadoValue, municipioValue);
   const postalLookup = usePostalCodeAutofill({
     postalCode: postalCodeValue,
     catalogs: catalogs.data,
@@ -161,6 +163,7 @@ export default function RegisterPage() {
       }
     },
   });
+  const coloniaOptions = mergeUniqueOptions(postalLookup.colonias, coloniasQuery.data);
 
   // Al cambiar de paso, el foco va al título para que los lectores de pantalla anuncien el nuevo paso
   useEffect(() => {
@@ -292,10 +295,10 @@ export default function RegisterPage() {
 
         {step === 0 && (
           <Grid>
-            <Input label="Nombre" autoComplete="given-name" required hint="Solo letras, máximo 50 caracteres." onInput={onLettersInput} error={errors.nombre?.message} maxLength={50} {...register('nombre')} />
-            <Input label="Segundo nombre (opcional)" autoComplete="additional-name" hint="Solo letras, máximo 50 caracteres." onInput={onLettersInput} error={errors.segundoNombre?.message} maxLength={50} {...register('segundoNombre')} />
-            <Input label="Apellido paterno" autoComplete="family-name" required hint="Solo letras, máximo 50 caracteres." onInput={onLettersInput} error={errors.apellidoPaterno?.message} maxLength={50} {...register('apellidoPaterno')} />
-            <Input label="Apellido materno" required hint="Solo letras, máximo 50 caracteres." onInput={onLettersInput} error={errors.apellidoMaterno?.message} maxLength={50} {...register('apellidoMaterno')} />
+            <Input label="Nombre" autoComplete="given-name" required hint="Solo letras, mínimo 3 y máximo 50 caracteres." onInput={onLettersInput} error={errors.nombre?.message} maxLength={50} {...register('nombre')} />
+            <Input label="Segundo nombre (opcional)" autoComplete="additional-name" hint="Opcional. Solo letras, mínimo 3 y máximo 50 caracteres." onInput={onLettersInput} error={errors.segundoNombre?.message} maxLength={50} {...register('segundoNombre')} />
+            <Input label="Apellido paterno" autoComplete="family-name" required hint="Solo letras, mínimo 3 y máximo 50 caracteres." onInput={onLettersInput} error={errors.apellidoPaterno?.message} maxLength={50} {...register('apellidoPaterno')} />
+            <Input label="Apellido materno" required hint="Solo letras, mínimo 3 y máximo 50 caracteres." onInput={onLettersInput} error={errors.apellidoMaterno?.message} maxLength={50} {...register('apellidoMaterno')} />
             <Input label="Fecha de nacimiento" type="date" autoComplete="bday" required error={errors.fechaNacimiento?.message} {...register('fechaNacimiento')} />
             <Select label="Sexo" required options={toOptions(c.sexos)} error={errors.sexo?.message} {...register('sexo')} />
           </Grid>
@@ -377,8 +380,9 @@ export default function RegisterPage() {
                   onBlur={field.onBlur}
                   name={field.name}
                   ref={field.ref}
-                  options={postalLookup.colonias}
-                  placeholder={postalLookup.colonias.length > 0 ? 'Selecciona o escribe tu colonia' : 'Nombre de tu colonia'}
+                  options={coloniaOptions}
+                  loading={postalLookup.isLoading || coloniasQuery.isFetching}
+                  placeholder={coloniaOptions.length > 0 ? 'Selecciona o escribe tu colonia' : 'Nombre de tu colonia'}
                   error={errors.domicilio?.colonia?.message}
                 />
               )}
